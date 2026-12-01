@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { requireAdmin } from '@/lib/require-admin'
 import { sendEmail } from '@/lib/resend'
 import { generateInvoicePdfBase64 } from '@/lib/generateInvoicePdf'
+import { getMergedPricing } from '@/lib/project-pricing'
 
 const CONV = 0.00064516
 // Same formula used everywhere else in the app — always rounds sq.m UP,
@@ -63,16 +64,16 @@ export async function POST(req: Request) {
       const [{ data: invoice }, { data: project }, { data: rows }, { data: config }, { data: fees }, { data: products }, { data: motors }] = await Promise.all([
         invoiceId ? supabase.from('invoices').select('*').eq('id', invoiceId).single() : Promise.resolve({ data: null } as any),
         supabase.from('projects').select('name, address, customers(name)').eq('id', projectId).single(),
-        supabase.from('project_rows').select('*').eq('project_id', projectId).eq('is_section', false),
+        supabase.from('project_rows').select('*').eq('project_id', projectId).eq('is_section', false).order('sort_order'),
         supabase.from('project_config').select('*').eq('project_id', projectId).single(),
         supabase.from('project_fees').select('*').eq('project_id', projectId),
-        supabase.from('products').select('name, my_cost_per_sqm, factor').eq('is_active', true),
-        supabase.from('motors').select('name, my_cost_per_unit, factor').eq('is_active', true),
+        getMergedPricing(projectId).then(p => ({ data: p.products })),
+        getMergedPricing(projectId).then(p => ({ data: p.motors })),
       ])
 
       if ((invoice || attachQuote) && project) {
-        const getProd = (name: string) => (products || []).find((p: any) => p.name === name) || { my_cost_per_sqm: 0, factor: 0 }
-        const getMotor = (name: string) => (motors || []).find((m: any) => m.name === name) || { my_cost_per_unit: 0, factor: 0 }
+        const getProd = (name: string) => (products || []).find((p: any) => p.name === name) || { my_cost_per_sqm: 16, factor: 5 }
+        const getMotor = (name: string) => (motors || []).find((m: any) => m.name === name) || { my_cost_per_unit: 0, factor: 1 }
         // Rows toggled "off" (priced=false, the eye icon) are excluded here
         // too — same rule as everywhere else: not counted, not shown.
         const pricedRows = (rows || []).filter((r: any) => r.priced !== false)
@@ -82,8 +83,8 @@ export async function POST(req: Request) {
           const m = getMotor(r.control)
           const area = sqm(r.width_in, r.height_in)
           const qty = r.qty || 1
-          const blindsAmt = Math.round(area * p.my_cost_per_sqm * p.factor * 100) / 100 * qty
-          const motorAmt = m.my_cost_per_unit * m.factor * qty
+          const blindsAmt = Math.round(area * Number(p.my_cost_per_sqm) * Number(p.factor) * 100) / 100 * qty
+          const motorAmt = Number(m.my_cost_per_unit) * Number(m.factor) * qty
           return { location: r.location, blindType: r.blind_type, control: r.control, fabric: r.fabric, qty, amount: blindsAmt + motorAmt }
         })
 
