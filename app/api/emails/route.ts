@@ -31,7 +31,19 @@ export async function POST(req: Request) {
   const auth = await requireAdmin()
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
-  const { projectId, toEmail, subject, body, invoiceId } = await req.json()
+  const { projectId, toEmail: rawTo, subject, body, invoiceId } = await req.json()
+  // Accept a string ("a@x.com, b@y.com; c@z.com") or an array; normalize, dedupe, validate
+  const recipients: string[] = Array.from(new Set(
+    (Array.isArray(rawTo) ? rawTo : String(rawTo || '').split(/[,;\s]+/))
+      .map((s: any) => String(s).trim()).filter(Boolean)))
+  const badRecipients = recipients.filter(r => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r))
+  if (badRecipients.length) {
+    return NextResponse.json({ error: 'Invalid email address: ' + badRecipients.join(', ') }, { status: 400 })
+  }
+  if (recipients.length > 20) {
+    return NextResponse.json({ error: 'Too many recipients (max 20)' }, { status: 400 })
+  }
+  const toEmail = recipients.join(', ')
   if (!projectId || !toEmail || !subject) {
     return NextResponse.json({ error: 'projectId, toEmail and subject are required' }, { status: 400 })
   }
@@ -110,7 +122,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const sendResult = await sendEmail({ to: toEmail, subject, text: body || '', attachments })
+  const sendResult = await sendEmail({ to: recipients, subject, text: body || '', attachments })
 
   await supabase.from('activity_log').insert({
     project_id: projectId, actor: auth.actor,

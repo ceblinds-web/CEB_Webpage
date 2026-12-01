@@ -108,6 +108,7 @@ export default function AdminProjectPage() {
   const [emailSubject, setEmailSubject] = useState('')
   const [emailBody, setEmailBody] = useState('')
   const [emailTemplateIdx, setEmailTemplateIdx] = useState(0)
+  const [emailTo, setEmailTo] = useState('')
   const [emailBusy, setEmailBusy] = useState(false)
 
   const loadAll = () => {
@@ -866,12 +867,12 @@ export default function AdminProjectPage() {
     setEmailSubject(EMAIL_TEMPLATES[idx].subject())
     setEmailBody(EMAIL_TEMPLATES[idx].body())
   }
-  const openSendEmail = () => { pickEmailTemplate(0); setShowSendEmail(true) }
+  const openSendEmail = () => { setEmailTo(project?.customers?.email||project?.email||''); pickEmailTemplate(0); setShowSendEmail(true) }
   const sendCustomEmail = async () => {
     setEmailBusy(true)
     try {
       const res = await fetch('/api/emails', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ projectId:id, toEmail:project?.customers?.email||project?.email, subject:emailSubject, body:emailBody }) })
+        body: JSON.stringify({ projectId:id, toEmail:emailTo, subject:emailSubject, body:emailBody }) })
       const text = await res.text()
       let data: any = {}
       try { data = text ? JSON.parse(text) : {} } catch { showToast('Server returned an unexpected response (not JSON). Status '+res.status,'err'); return }
@@ -1960,7 +1961,8 @@ export default function AdminProjectPage() {
                 {showSendEmail && (
                   <div style={{background:'#F0FDFA',border:'1px dashed #0D9488',borderRadius:8,padding:14,marginBottom:14}}>
                     <label style={{display:'block',fontSize:10,fontWeight:700,color:'#4A5568',marginBottom:3}}>To</label>
-                    <div style={{fontSize:12,color:'#4A5568',marginBottom:10}}>{project.customers?.email||project.email}</div>
+                    <input value={emailTo} onChange={e=>setEmailTo(e.target.value)} placeholder="name@example.com, second@example.com" style={{width:'100%',padding:'7px 9px',border:'1px solid #E2DDD6',borderRadius:5,fontSize:12,marginBottom:3}}/>
+                    <div style={{fontSize:10,color:'#9AA5B4',marginBottom:10}}>Separate multiple addresses with a comma or semicolon (max 20). Any address works — customer or not.</div>
                     <label style={{display:'block',fontSize:10,fontWeight:700,color:'#4A5568',marginBottom:3}}>Template</label>
                     <select value={emailTemplateIdx} onChange={e=>pickEmailTemplate(parseInt(e.target.value))} style={{width:'100%',padding:'7px 9px',border:'1px solid #E2DDD6',borderRadius:5,fontSize:12,marginBottom:10}}>
                       {EMAIL_TEMPLATES.map((t,i)=><option key={t.label} value={i}>{t.label}</option>)}
