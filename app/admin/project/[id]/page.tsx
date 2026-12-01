@@ -109,6 +109,7 @@ export default function AdminProjectPage() {
   const [emailBody, setEmailBody] = useState('')
   const [emailTemplateIdx, setEmailTemplateIdx] = useState(0)
   const [emailTo, setEmailTo] = useState('')
+  const [emailAttachQuote, setEmailAttachQuote] = useState(true)
   const [emailBusy, setEmailBusy] = useState(false)
 
   const loadAll = () => {
@@ -856,7 +857,7 @@ export default function AdminProjectPage() {
 
   // ── NEW: EMAIL ────────────────────────────────────────────
   const EMAIL_TEMPLATES = [
-    { label:'Quote Ready', subject:()=>`Your quote for ${project?.name} is ready`, body:()=>`Hi ${project?.customers?.name||''},\n\nYour quote for ${project?.name} is ready to view.\n\nThank you,\nCustom Elegant Blinds` },
+    { label:'Quote Ready', subject:()=>`Your quote for ${project?.name} is ready`, body:()=>`Hi ${project?.customers?.name||''},\n\nYour quote for ${project?.name} is ready to view.\n\nA PDF copy of your quote is attached. You can also view it online anytime (sign in with this email address):\nhttps://www.customelegantblinds.com/customer\n\nThank you,\nCustom Elegant Blinds` },
     { label:'Invoice Due Reminder', subject:()=>`Reminder: invoice due for ${project?.name}`, body:()=>`Hi ${project?.customers?.name||''},\n\nThis is a reminder that you have an invoice due for ${project?.name}.\n\nThank you,\nCustom Elegant Blinds` },
     { label:'Payment Received', subject:()=>`Payment received — ${project?.name}`, body:()=>`Hi ${project?.customers?.name||''},\n\nWe've received your payment for ${project?.name}. Thank you!\n\nCustom Elegant Blinds` },
     { label:'Grievance Update', subject:()=>`Update on your ${project?.name} project`, body:()=>`Hi ${project?.customers?.name||''},\n\nWe wanted to give you an update regarding your recent concern on ${project?.name}.\n\nCustom Elegant Blinds` },
@@ -864,6 +865,7 @@ export default function AdminProjectPage() {
   ]
   const pickEmailTemplate = (idx:number) => {
     setEmailTemplateIdx(idx)
+    setEmailAttachQuote(idx===0)
     setEmailSubject(EMAIL_TEMPLATES[idx].subject())
     setEmailBody(EMAIL_TEMPLATES[idx].body())
   }
@@ -872,7 +874,7 @@ export default function AdminProjectPage() {
     setEmailBusy(true)
     try {
       const res = await fetch('/api/emails', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ projectId:id, toEmail:emailTo, subject:emailSubject, body:emailBody }) })
+        body: JSON.stringify({ projectId:id, toEmail:emailTo, subject:emailSubject, body:emailBody, attachQuote:emailAttachQuote }) })
       const text = await res.text()
       let data: any = {}
       try { data = text ? JSON.parse(text) : {} } catch { showToast('Server returned an unexpected response (not JSON). Status '+res.status,'err'); return }
@@ -1130,7 +1132,7 @@ export default function AdminProjectPage() {
               <span style={{width:1,height:20,background:'#E2DDD6',margin:'0 4px'}}/>
               <button onClick={doSave} disabled={savingDraft} title="Save draft — customer view stays on last pushed version" style={{display:'flex',alignItems:'center',gap:3,padding:'5px 9px',border:'none',background:'#1C1C1E',color:'#fff',borderRadius:5,fontSize:11,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}>{savingDraft?'Saving…':'💾 Save'}</button>
               <button onClick={()=>{window.location.href=`/api/projects/${id}/export`}} title="Download this project as Excel" style={{display:'flex',alignItems:'center',gap:3,padding:'5px 9px',border:'1px solid #0D9488',background:'#CCFBF1',color:'#0D9488',borderRadius:5,fontSize:11,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}>⬇ Excel</button>
-              <button onClick={sendEmail} disabled={sendingEmail} title="Email this quote to the customer" style={{display:'flex',alignItems:'center',gap:3,padding:'5px 9px',border:'none',background:'#0D9488',color:'#fff',borderRadius:5,fontSize:11,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}>{sendingEmail?'Sending…':'✉ Email Quote'}</button>
+              <button onClick={()=>{ openSendEmail(); setTab('email') }} disabled={sendingEmail} title="Email this quote to the customer" style={{display:'flex',alignItems:'center',gap:3,padding:'5px 9px',border:'none',background:'#0D9488',color:'#fff',borderRadius:5,fontSize:11,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}>{sendingEmail?'Sending…':'✉ Email Quote'}</button>
               <span style={{width:1,height:20,background:'#E2DDD6',margin:'0 4px'}}/>
               <button onClick={doPush} disabled={pushing} style={{display:'flex',alignItems:'center',gap:3,padding:'5px 9px',border:'none',background:'#27AE60',color:'#fff',borderRadius:5,fontSize:11,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}>{pushing?'Pushing…':'⬆ Push to Customer'}</button>
               <span style={{marginLeft:'auto',fontSize:11,color:'#8B6914',background:'#F7F4EF',border:'1px solid #E2DDD6',borderRadius:4,padding:'3px 10px',whiteSpace:'nowrap'}}>Total: <strong>{fmt(grand)}</strong></span>
@@ -1971,7 +1973,7 @@ export default function AdminProjectPage() {
                     <input value={emailSubject} onChange={e=>setEmailSubject(e.target.value)} style={{width:'100%',padding:'7px 9px',border:'1px solid #E2DDD6',borderRadius:5,fontSize:12,marginBottom:10}}/>
                     <label style={{display:'block',fontSize:10,fontWeight:700,color:'#4A5568',marginBottom:3}}>Body</label>
                     <textarea value={emailBody} onChange={e=>setEmailBody(e.target.value)} rows={6} style={{width:'100%',padding:'7px 9px',border:'1px solid #E2DDD6',borderRadius:5,fontSize:12,marginBottom:10,fontFamily:'Inter,sans-serif'}}/>
-                    <div style={{fontSize:10,color:'#9AA5B4',marginBottom:10}}>Actual delivery via Resend isn't wired up yet — this logs the send for now.</div>
+                    <label style={{display:'flex',alignItems:'center',gap:6,fontSize:12,color:'#4A5568',marginBottom:10,cursor:'pointer'}}><input type="checkbox" checked={emailAttachQuote} onChange={e=>setEmailAttachQuote(e.target.checked)}/> Attach quote PDF (line items &amp; totals)</label>
                     <div style={{display:'flex',gap:8}}>
                       <button disabled={emailBusy} onClick={sendCustomEmail} style={{background:'#0D9488',color:'#fff',border:'none',padding:'8px 16px',borderRadius:6,fontSize:12,fontWeight:700,cursor:'pointer'}}>{emailBusy?'Sending…':'Send'}</button>
                       <button onClick={()=>setShowSendEmail(false)} style={{background:'#fff',border:'1px solid #E2DDD6',padding:'8px 16px',borderRadius:6,fontSize:12,cursor:'pointer'}}>Cancel</button>

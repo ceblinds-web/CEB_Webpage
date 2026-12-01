@@ -55,6 +55,7 @@ export type InvoicePdfData = {
   installationAmount: number
   extraFees: { label: string; amount: number }[]
   grandTotal: number
+  quote?: boolean
 }
 
 const fmt = (n: number) => '$' + Number(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -71,15 +72,15 @@ function InvoiceDocument(d: InvoicePdfData) {
           </View>
         </View>
 
-        <Text style={styles.statusBadge}>{d.status.toUpperCase()}</Text>
+        <Text style={styles.statusBadge}>{d.quote ? 'QUOTE' : d.status.toUpperCase()}</Text>
         <Text style={styles.h1}>{d.projectName}</Text>
         <Text style={styles.meta}>{d.customerName}{d.address ? ' · ' + d.address : ''}</Text>
 
         <View style={styles.invoiceBox}>
           <View>
-            <Text style={styles.invoiceBoxLabel}>Invoice {d.invoiceNumber} ({d.invoiceType || 'invoice'}) — {d.pctOfTotal || 0}% of project total</Text>
+            <Text style={styles.invoiceBoxLabel}>{d.quote ? 'Quote for ' + d.projectName : `Invoice ${d.invoiceNumber} (${d.invoiceType || 'invoice'}) — ${d.pctOfTotal || 0}% of project total`}</Text>
           </View>
-          <Text style={styles.invoiceBoxValue}>{fmt(d.totalAmount)}</Text>
+          <Text style={styles.invoiceBoxValue}>{fmt(d.quote ? d.grandTotal : d.totalAmount)}</Text>
         </View>
 
         <Text style={styles.sectionTitle}>Project Items</Text>
@@ -139,7 +140,7 @@ function InvoiceDocument(d: InvoicePdfData) {
           </View>
         </View>
 
-        <Text style={styles.footer}>Custom Elegant Blinds LLC · customelegantblinds.com · Monroe, WA — This is a computer-generated invoice.</Text>
+        <Text style={styles.footer}>Custom Elegant Blinds LLC · customelegantblinds.com · Monroe, WA — {d.quote ? 'This is a computer-generated quote.' : 'This is a computer-generated invoice.'}</Text>
       </Page>
     </Document>
   )

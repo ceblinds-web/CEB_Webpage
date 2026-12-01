@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const auth = await requireAdmin()
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
-  const { projectId, toEmail: rawTo, subject, body, invoiceId } = await req.json()
+  const { projectId, toEmail: rawTo, subject, body, invoiceId, attachQuote } = await req.json()
   // Accept a string ("a@x.com, b@y.com; c@z.com") or an array; normalize, dedupe, validate
   const recipients: string[] = Array.from(new Set(
     (Array.isArray(rawTo) ? rawTo : String(rawTo || '').split(/[,;\s]+/))
@@ -58,10 +58,10 @@ export async function POST(req: Request) {
   // matches the actual Invoices tab in the app — real line items and the
   // same full pricing breakdown, not just a one-line summary.
   let attachments: { filename: string; content: string }[] | undefined
-  if (invoiceId) {
+  if (invoiceId || attachQuote) {
     try {
       const [{ data: invoice }, { data: project }, { data: rows }, { data: config }, { data: fees }, { data: products }, { data: motors }] = await Promise.all([
-        supabase.from('invoices').select('*').eq('id', invoiceId).single(),
+        invoiceId ? supabase.from('invoices').select('*').eq('id', invoiceId).single() : Promise.resolve({ data: null } as any),
         supabase.from('projects').select('name, address, customers(name)').eq('id', projectId).single(),
         supabase.from('project_rows').select('*').eq('project_id', projectId).eq('is_section', false),
         supabase.from('project_config').select('*').eq('project_id', projectId).single(),
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
         supabase.from('motors').select('name, my_cost_per_unit, factor').eq('is_active', true),
       ])
 
-      if (invoice && project) {
+      if ((invoice || attachQuote) && project) {
         const getProd = (name: string) => (products || []).find((p: any) => p.name === name) || { my_cost_per_sqm: 0, factor: 0 }
         const getMotor = (name: string) => (motors || []).find((m: any) => m.name === name) || { my_cost_per_unit: 0, factor: 0 }
         // Rows toggled "off" (priced=false, the eye icon) are excluded here
@@ -102,17 +102,18 @@ export async function POST(req: Request) {
         const grandTotal = subtotal + taxAmount + shippingAmount + installationAmount + extraTotal
 
         const pdfBase64 = await generateInvoicePdfBase64({
-          invoiceNumber: invoice.invoice_number,
-          invoiceType: invoice.invoice_type,
-          pctOfTotal: invoice.pct_of_total,
-          totalAmount: Number(invoice.total_amount || 0),
-          status: invoice.status,
+          invoiceNumber: invoice?.invoice_number || 'QUOTE',
+          invoiceType: invoice?.invoice_type || null,
+          pctOfTotal: invoice?.pct_of_total ?? null,
+          totalAmount: Number(invoice?.total_amount || 0),
+          status: invoice?.status || 'quote',
           projectName: project.name,
           customerName: (project as any).customers?.name || '',
           address: project.address,
+          quote: !invoice,
           lineItems, subtotal, discountPct, discountAmount, taxPct, taxAmount, shippingAmount, installationAmount, extraFees, grandTotal,
         })
-        attachments = [{ filename: `${invoice.invoice_number}.pdf`, content: pdfBase64 }]
+        attachments = [{ filename: invoice ? `${invoice.invoice_number}.pdf` : `Quote - ${String(project.name).replace(/[^\w\- ]+/g, '')}.pdf`, content: pdfBase64 }]
       }
     } catch (err) {
       // A PDF generation failure shouldn't block the email entirely — it
